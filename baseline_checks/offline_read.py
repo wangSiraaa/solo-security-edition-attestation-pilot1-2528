@@ -1,3 +1,10 @@
+"""随附短测 2：断线时已显示内容本地可读、不产生新交付（新开发线加路径引导）。"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from draft_drill.model import DeskUnreachable
 from draft_drill.world import DrillWorld
 

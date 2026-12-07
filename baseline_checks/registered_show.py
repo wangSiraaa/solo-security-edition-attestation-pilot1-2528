@@ -1,3 +1,10 @@
+"""随附短测 1：还原交付簿上的实显版号与核验代次（新开发线加了路径引导）。"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from draft_drill.world import DrillWorld
 
 world = DrillWorld.standard()
