@@ -103,3 +103,33 @@ draft_drill/
   world.py        # 标准事实与高层用例
 tests/test_drill.py
 ```
+
+---
+
+## 新开发线：合成朗读样件夜班交班（分支 `新开发`）
+
+本仓库按任务要求把两条线分挂在 Git 中：
+
+- `借稿初版`（别名 `loan-draft-initial`）：上面这套初始材料，固定在提交 `db1625e`，不掺入新代码；
+- `新开发`（别名 `audio-handover-dev`，当前检出）：在其之上新增 `audio_drill/` 子系统、
+  根入口 `audio_handover.py`、`tests/test_audio_handover.py` 与完整结论报告
+  **[`AUDIO_HANDOVER.md`](AUDIO_HANDOVER.md)**。
+
+新线参照两份随附短测还原出的实显事实——交付记录 `DLV-001`、实显版 **`v3`**、
+核准组合 `COMBO-SONG-PRESS-RESTRICTED-2026Q4`
+（`FONT-SONG@2.4.1 + RENDERER-PRESS@4.0.2 + ATTACH-SCREEN@1.1.0`）——
+实现“为指定一小段制作临时合成朗读样声 → 样件归属与可用期 →
+断联下已批准交班（签收/暂存核放或本地受限转交）→ 唯一接领与重复提交幂等 →
+未授权副本与全文顶替件隔离 → 许可切换/未交班接收端核验 →
+午夜缩短与迟到销毁命令的生效边界 → 交付侧凭真实 WAV 与签名侧车复验”。
+
+```bash
+python3 audio_handover.py          # 端到端演示（产物在 ./.audio-handover-state/）
+python3 -m unittest discover -s tests -v   # 基线 13 项 + 新线 16 项，共 29 项
+```
+
+**结论速览**：晚班接手后唯一可留到明早（至 2026-12-08 08:00）的是
+`SMP-20261207-SEG01-001`（GAO-2026-014 实显 v3 第一段的合成样声），
+经 `HO-20261207-001` 合规交班后归属认可接班人 `NIGHT-HEIR-02`（`HT-NIGHT-02`），
+交付侧 07:30 凭实际文件核验通过；详见 `AUDIO_HANDOVER.md`。
+
