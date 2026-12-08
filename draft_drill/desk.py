@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .clock import Clock
+from .custody import ALLOWED_ACTIONS, CustodyFact, CustodyLedger
 from .model import (
     DeliveryProofRequired,
     DeliveryRecord,
@@ -61,6 +62,7 @@ class LoanDesk:
         self.releases: dict[str, SignedMessage] = {}
         self.consumed_releases: set[str] = set()
         self.ledger = DeliveryLedger()
+        self.custody = CustodyLedger()
         self._grant_seq = 0
         self._release_seq = 0
         self._delivery_seq = 0
@@ -221,3 +223,42 @@ class LoanDesk:
         self.ledger.append(record)
         self.consumed_releases.add(release_id)
         return record
+
+    def issue_custody_fact(
+        self,
+        record: DeliveryRecord,
+        *,
+        purpose: str,
+        retention_until_tick: int,
+        allowed_actions: Optional[tuple[str, ...]] = None,
+    ) -> CustodyFact:
+        """借稿端对一次实际发放的副本签发可核持有事实。
+
+        `copy_id` 由该次显示的交付编号派生，唯一绑定这次显示，而不是绑定稿号。
+        相同稿号下不同副本各自持有事实独立。
+        """
+
+        copy_id = f"COPY-{record.delivery_id}"
+        fact = CustodyFact(
+            custody_id=f"CUS-{record.delivery_id}",
+            copy_id=copy_id,
+            delivery_id=record.delivery_id,
+            manuscript_no=record.manuscript_no,
+            order_id=record.order_id,
+            purpose=purpose,
+            classification=self._classification_for(record),
+            content_sha256=record.content_sha256,
+            state_generation=record.state_generation,
+            terminal_id=record.terminal_id,
+            issued_tick=self.clock.now(),
+            retention_until_tick=retention_until_tick,
+            allowed_actions=(
+                frozenset(allowed_actions) if allowed_actions is not None else ALLOWED_ACTIONS
+            ),
+        ).signed_by(self.authority)
+        self.custody.append(fact)
+        return fact
+
+    def _classification_for(self, record: DeliveryRecord) -> str:
+        draft = self.drafts.get(record.manuscript_no)
+        return draft.classification if draft is not None else ""
