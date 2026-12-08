@@ -91,7 +91,7 @@ world.desk.ledger.for_manuscript("GAO-2026-014")
 
 ```text
 draft_drill/
-  cli.py          # 命令行入口
+  cli.py          # 命令行入口（demo / fault 两个子命令）
   clock.py        # 确定性逻辑时钟
   demo.py         # 完整演练和两个重放
   desk.py         # 借稿台、正文释放、交付账
@@ -101,5 +101,69 @@ draft_drill/
   terminal.py     # 虚拟终端与 FICTIONAL 设备替身
   verifier.py     # nonce/询问绑定、启动回执、状态和策略核验
   world.py        # 标准事实与高层用例
+fault_drill/      # 续题：故障台 / 维护台受限诊断（复用 draft_drill 的只读原证）
+  catalog.py      # 准许的显示诊断目录、工位能力、对外告示口径
+  desk.py         # 维护台：受理、授权门控、改派、封存、跨班重建
+  dossier.py      # 可核对来路的工单材料构建与核验
+  errors.py       # 各道授权门的拒绝代码
+  intake.py       # 故障台来件登记（接单终端可登记）
+  journal.py      # 只追加、哈希链防篡改的当班日志
+  model.py        # 终端/工位/维护员/只读原证/工单/授权/诊断运行/告示
+  station.py      # 工位登记（人—工位—终端三者一致）
+  world.py        # 从旧系统两类观察投影标准故障事实
+  demo.py         # 四个端到端场景
 tests/test_drill.py
+tests/test_fault_drill.py
+baseline_checks/
+  registered_show.py          # 旧观察1：办成的开稿确会入账
+  offline_read.py             # 旧观察2：断线只能续读已打开部分
+  fault_evidence_split.py     # 已显示回条与未显示成果可区分、材料可核来路
+  fault_handover_readonly.py  # 备查机凭能力接手；接单终端只读；禁止开稿
 ```
+
+# 续题：故障台 / 维护台（fault_drill）
+
+运行：
+
+```bash
+python3 -m draft_drill fault      # 或 python3 fault_drill.py
+python3 -m unittest discover -s tests -v
+```
+
+## 备查机凭什么接手，而不是凭来件本身
+
+来件（工单）只登记事实，不授予任何动作能力。接手“某页显示不完整”调查必须同时满足：
+
+1. **维护员资格**：合格维护员（`Maintainer.qualified`）；不合格者在资格门即被拒，与显示事实无关；
+2. **工位登记**：人—工位—终端三者在 `StationRegistry` 登记一致；
+3. **终端类型**：接单终端（`intake-only-terminal`）只能登记来件，受理和专人动作返回 `INTAKE_TERMINAL_CANNOT_ACT`；
+4. **实际受理**：维护台 `accept_ticket` 之后工单才进入可调查状态；
+5. **调查范围 + 授权范围**：诊断必须在工单 `investigation_scope` 内，且有一张覆盖该诊断、同人员同工位的 `Authorization`；
+6. **事实支持**：需要“实际显示”的诊断，在没有显示回条的工单上返回 `FACT_DOES_NOT_SUPPORT_DIAGNOSTIC`；
+7. **工位能力**：`DGN-PINNED-GENERATION-REVIEW`（重新查看旧代次）需要 `review-old-generation` 能力，**只有备查工位 B 具备**。这就是“只有那处能重新查看旧代次”的落点。
+
+## 已发生显示与未发生成果的区分
+
+两类只读原证都不含底稿正文，只有标识与摘要，并以 `occurred` 明确区分：
+
+| 原证 | 来源（旧系统观察） | occurred | 适用诊断 |
+| --- | --- | --- | --- |
+| `ReadonlyDisplayEvidence` | 一次办成的开稿确会入账（DSP/REL/DLV 投影） | `True` | 旧代次重看、链路审计、症状核对 |
+| `NoDisplayEvent` | 断线后新开被 `DeskUnreachable` 拒绝、无新交付 | `False` | 症状核对、未显示成因追溯 |
+
+工单材料 `DossierSpec` 把**当班真实代次、是否实际显示、允许转出的有限诊断、每条原证摘要**绑成一个带 HMAC 签名、可复核的整体；篡改任一字段或签名都会在 `DossierVerifier` 处失败。
+
+## 两道正交的对照实验
+
+- **改显示事实、不动维护员资格**：同一名合格维护员，在“有显示”工单可做链路审计/旧代次重看，在“无显示”工单上这两条被事实门拒绝，只剩症状核对与未显示追溯——能取得的诊断有差别。
+- **事实不改、把终端换成只负责接单的终端**：来件照常登记，但任何需专人访问的受理/诊断都被终端类型门拒绝。
+- 另有资格门对照：显示事实完全不变，仅换成不合格维护员，仍被 `MAINTAINER_NOT_QUALIFIED` 拒绝，证明资格与事实是两个独立维度。
+
+## 两种处理方式都实现，封存材料不得成为再次开稿理由
+
+- **方式一（当班立即处理）**：`scenario A` 先放行一份范围受限诊断（仅症状核对），未授权的专人诊断在同一工位被拒。
+- **方式二（跨班重建）**：当班封存原证后，新班在备查机 `rebuild_from_sealed` 从现地证物与材料哈希链重建，而不是重新开稿。
+
+只读纪律由 `attempt_open_draft` 集中强制：故障调查全程不持有借稿台的开稿能力，任何新开底稿都抛 `DraftOpenForbidden` 并写 `DRAFT_OPEN_DENIED`；封存后的追加/改写抛 `EvidenceSealed`。所有放行与拒绝都进入只追加、哈希链的 `FaultJournal`，改写任一记录即 `BrokenChain`，后续人员可凭 `work_summary` 知道哪项工作已作。维护员专见诊断与对外 `BulletinEntry` 告示分开发布，专人诊断编号不得进入告示。
+
+> 全部“设备/工位证明”仍是 `FICTIONAL_LOCAL_DEVICE_DOUBLE` 虚构替身；HMAC 只防演练消息被随手篡改，不是真实硬件安全边界。

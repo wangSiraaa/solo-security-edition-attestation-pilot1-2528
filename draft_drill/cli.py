@@ -14,6 +14,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser("demo", help="运行完整端到端演练（默认）")
+    subparsers.add_parser(
+        "fault", help="运行故障台/维护台受限诊断演练（fault_drill）"
+    )
     return parser
 
 
@@ -22,6 +25,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command in (None, "demo"):
         return run_demo()
+    if args.command == "fault":
+        from fault_drill.demo import run_fault_demo
+
+        return run_fault_demo()
     parser.error(f"未知命令：{args.command}")
     return 2
 
